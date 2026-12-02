@@ -21,4 +21,5 @@ public class UserSerieResponseDTO {
     private SerieDTO serie;
     private LocalDateTime dateAdded;
     private LocalDateTime dateViewed;
+    private java.util.List<WatchHistoryDTO> watchHistories;
 }

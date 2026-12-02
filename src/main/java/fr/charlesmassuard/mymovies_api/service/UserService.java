@@ -12,6 +12,8 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import fr.charlesmassuard.mymovies_api.repository.UserMovieRepository;
+import fr.charlesmassuard.mymovies_api.repository.UserFavoritePersonRepository;
+import fr.charlesmassuard.mymovies_api.repository.UserNotificationStateRepository;
 
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -32,6 +34,8 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final JwtUtils jwtUtils;
     private final UserMovieRepository userMovieRepository;
+    private final UserFavoritePersonRepository userFavoritePersonRepository;
+    private final UserNotificationStateRepository userNotificationStateRepository;
     private final I18nService i18n;
 
     private final JavaMailSender mailSender;
@@ -39,11 +43,13 @@ public class UserService {
     @Value("${app.frontend.url}")
     private String frontendUrl;
 
-    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtUtils jwtUtils, UserMovieRepository userMovieRepository, I18nService i18n, JavaMailSender mailSender) {
+    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtUtils jwtUtils, UserMovieRepository userMovieRepository, UserFavoritePersonRepository userFavoritePersonRepository, UserNotificationStateRepository userNotificationStateRepository, I18nService i18n, JavaMailSender mailSender) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtUtils = jwtUtils;
         this.userMovieRepository = userMovieRepository;
+        this.userFavoritePersonRepository = userFavoritePersonRepository;
+        this.userNotificationStateRepository = userNotificationStateRepository;
         this.i18n = i18n;
         this.mailSender = mailSender;
     }
@@ -175,6 +181,8 @@ public class UserService {
                 .orElseThrow(() -> new UserException(i18n.get("error.userNotFound")));
 
         userMovieRepository.deleteAllByUserId(user.getId());
+        userFavoritePersonRepository.deleteAllByUserId(user.getId());
+        userNotificationStateRepository.deleteAllByUserId(user.getId());
 
         userRepository.delete(user);
     }

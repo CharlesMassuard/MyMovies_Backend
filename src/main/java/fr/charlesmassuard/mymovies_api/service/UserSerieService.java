@@ -212,12 +212,25 @@ public class UserSerieService {
                 .addedBDDate(serie.getAddedBDDate())
                 .rate(serie.getRate())
                 .build();
+            List<WatchHistoryDTO> histories = us.getWatchHistories() == null
+                ? List.of()
+                : us.getWatchHistories().stream()
+                    .map(h -> WatchHistoryDTO.builder()
+                        .id(h.getId())
+                        .dateViewed(h.getDateViewed())
+                        .rating(h.getRating())
+                        .comment(h.getCommentaire())
+                        .isMain(false)
+                        .build())
+                    .toList();
+
             return UserSerieResponseDTO.builder()
                 .rating(us.getRating())
                 .status(us.getStatus())
                 .serie(serieDTO)
                 .dateAdded(us.getDateAdded())
                 .dateViewed(us.getDateViewed())
+                .watchHistories(histories)
                 .build();
         }).toList();
     }
@@ -267,9 +280,11 @@ public class UserSerieService {
         UserSerie userSerie = userSerieRepository.findByUserIdAndSerieId(user.getId(), serieId)
             .orElseThrow(() -> new UserException(i18n.get("error.seriesNotFound")));
 
-        LocalDateTime viewDate = (dateViewedStr != null && !dateViewedStr.isEmpty()) 
-            ? LocalDate.parse(dateViewedStr).atTime(12, 0) 
-            : LocalDateTime.now();
+        LocalDateTime viewDate = LocalDateTime.now();
+        if (dateViewedStr != null && !dateViewedStr.isEmpty()) {
+            LocalDate parsed = LocalDate.parse(dateViewedStr);
+            viewDate = parsed.equals(LocalDate.now()) ? LocalDateTime.now() : parsed.atTime(12, 0);
+        }
 
         SerieWatchHistory newHistory = SerieWatchHistory.builder()
             .dateViewed(viewDate)
