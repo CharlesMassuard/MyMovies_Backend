@@ -80,13 +80,19 @@ public class UserMovieService {
         return movieRepository.findById(movieId)
             .orElseGet(() -> {
                 Map<String, Object> data = tmdbService.getMovieDetailsMap(movieId);
+                String releaseDateStr = (String) data.get("release_date");
+                LocalDate releaseDate = (releaseDateStr != null && !releaseDateStr.isBlank())
+                    ? LocalDate.parse(releaseDateStr)
+                    : null;
+                int duration = data.get("runtime") instanceof Number n ? n.intValue() : 0;
+
                 Movie movieFromTmdb = Movie.builder()
                     .id(movieId)
                     .title((String) data.get("title"))
-                    .releaseDate(LocalDate.parse((String) data.get("release_date")))
+                    .releaseDate(releaseDate)
                     .resume((String) data.get("overview"))
                     .posterUrl((String) data.get("poster_path"))
-                    .duration((Integer) data.get("runtime"))
+                    .duration(duration)
                     .addedBDDate(LocalDateTime.now())
                     .rate(0)
                     .actors(new java.util.HashSet<>())
@@ -202,12 +208,25 @@ public class UserMovieService {
                 .addedBDDate(movie.getAddedBDDate())
                 .rate(movie.getRate())
                 .build();
+            List<WatchHistoryDTO> histories = um.getWatchHistories() == null
+                ? List.of()
+                : um.getWatchHistories().stream()
+                    .map(h -> WatchHistoryDTO.builder()
+                        .id(h.getId())
+                        .dateViewed(h.getDateViewed())
+                        .rating(h.getRating())
+                        .comment(h.getCommentaire())
+                        .isMain(false)
+                        .build())
+                    .toList();
+
             return UserMovieResponseDTO.builder()
                 .rating(um.getRating())
                 .status(um.getStatus())
                 .movie(movieDTO)
                 .dateAdded(um.getDateAdded())
                 .dateViewed(um.getDateViewed())
+                .watchHistories(histories)
                 .build();
         }).toList();
     }
@@ -258,9 +277,11 @@ public class UserMovieService {
         UserMovie userMovie = userMovieRepository.findByUserIdAndMovieId(user.getId(), movieId)
             .orElseThrow(() -> new UserException(i18n.get("error.movieNotFound")));
 
-        LocalDateTime viewDate = (dateViewedStr != null && !dateViewedStr.isEmpty()) 
-            ? LocalDate.parse(dateViewedStr).atTime(12, 0) 
-            : LocalDateTime.now();
+        LocalDateTime viewDate = LocalDateTime.now();
+        if (dateViewedStr != null && !dateViewedStr.isEmpty()) {
+            LocalDate parsed = LocalDate.parse(dateViewedStr);
+            viewDate = parsed.equals(LocalDate.now()) ? LocalDateTime.now() : parsed.atTime(12, 0);
+        }
 
         MovieWatchHistory newHistory = MovieWatchHistory.builder()
             .dateViewed(viewDate)

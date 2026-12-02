@@ -345,10 +345,11 @@ public class TmdbService {
     }
 
     public Map<String, Object> getMovieDetailsMap(int id) {
-        return client.get()
-            .uri(MOVIE_URL + id + "?language=" + i18n.tmdbLanguage())
+        String lang = i18n.tmdbLanguage();
+        return cached("movie_map:" + id + ":" + lang, DETAIL_TTL, () -> client.get()
+            .uri(MOVIE_URL + id + "?language=" + lang)
             .retrieve()
-            .body(new ParameterizedTypeReference<Map<String, Object>>() {});
+            .body(new ParameterizedTypeReference<Map<String, Object>>() {}));
     }
 
     public Map<String, Object> getSerieDetailsMap(int id) {
@@ -504,6 +505,17 @@ public class TmdbService {
                 .build())
             .retrieve()
             .body(String.class));
+    }
+
+    public Map<String, Object> getPersonCreditsMap(int id) {
+        String lang = i18n.tmdbLanguage();
+        return cached("person_cred_map:" + id + ":" + lang, DETAIL_TTL, () -> client.get()
+            .uri(uriBuilder -> uriBuilder
+                .path(PERSON_URL + id + "/combined_credits")
+                .queryParam(LANGUAGE, lang)
+                .build())
+            .retrieve()
+            .body(new ParameterizedTypeReference<Map<String, Object>>() {}));
     }
 
     public String getPersonExternalIds(String id) {
