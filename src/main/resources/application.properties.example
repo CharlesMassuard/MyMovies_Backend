@@ -1,0 +1,30 @@
+# Copy to application.properties and fill in your own secrets
+spring.application.name=mymovies-api
+
+# PostgreSQL Database
+spring.datasource.url=jdbc:postgresql://localhost:5432/mymovies
+spring.datasource.username=postgres
+spring.datasource.password=CHANGE_ME
+spring.jpa.hibernate.ddl-auto=update
+
+# TMDB API (Bearer Token v4)
+tmdb.api.token=CHANGE_ME
+
+# JWT Secret (Base64 / 256-bit minimum)
+jwt.secret=CHANGE_ME
+
+# SMTP Mail (e.g. OVHcloud)
+spring.mail.host=ssl0.ovh.net
+spring.mail.port=465
+spring.mail.username=your-email@example.com
+spring.mail.password=CHANGE_ME
+spring.mail.properties.mail.smtp.auth=true
+spring.mail.properties.mail.smtp.ssl.enable=true
+
+# Frontend URL (for password reset links)
+app.frontend.url=http://localhost:5173
+
+# HTTP Gzip Compression (recommended for performance)
+server.compression.enabled=true
+server.compression.mime-types=application/json,application/xml,text/html,text/xml,text/plain,text/css,application/javascript
+server.compression.min-response-size=1024

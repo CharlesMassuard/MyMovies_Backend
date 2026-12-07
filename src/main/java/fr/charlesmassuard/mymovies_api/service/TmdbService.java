@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Value;
@@ -127,16 +128,20 @@ public class TmdbService {
     @SuppressWarnings("unchecked")
     public List<Map<String, Object>> getSpotlight() {
         String lang = i18n.tmdbLanguage();
-        String imgLangs = i18n.cacheSuffix() + ",en,null";
+        String langShort = i18n.cacheSuffix();
+        String imgLangs = langShort + ",en,null";
         return cached("spotlight:" + lang, LIST_TTL, () -> {
-            Map<String, Object> moviesRes = client.get()
+            CompletableFuture<Map<String, Object>> moviesFuture = CompletableFuture.supplyAsync(() -> client.get()
                 .uri("/trending/movie/day?language=" + lang + "&include_adult=false&page=1&region=FR")
                 .retrieve()
-                .body(new ParameterizedTypeReference<Map<String, Object>>() {});
-            Map<String, Object> seriesRes = client.get()
+                .body(new ParameterizedTypeReference<Map<String, Object>>() {}));
+            CompletableFuture<Map<String, Object>> seriesFuture = CompletableFuture.supplyAsync(() -> client.get()
                 .uri("/trending/tv/day?language=" + lang + "&include_adult=false&page=1&region=FR")
                 .retrieve()
-                .body(new ParameterizedTypeReference<Map<String, Object>>() {});
+                .body(new ParameterizedTypeReference<Map<String, Object>>() {}));
+
+            Map<String, Object> moviesRes = moviesFuture.join();
+            Map<String, Object> seriesRes = seriesFuture.join();
 
             List<Map<String, Object>> combined = new ArrayList<>();
             if (moviesRes != null && moviesRes.get("results") instanceof List<?> mList) {
@@ -164,36 +169,89 @@ public class TmdbService {
             }).reversed());
 
             List<Map<String, Object>> top = combined.stream().limit(8).toList();
-            List<Map<String, Object>> enriched = new ArrayList<>();
 
-            for (Map<String, Object> item : top) {
-                try {
-                    String type = String.valueOf(item.get("media_type"));
-                    String id = String.valueOf(item.get("id"));
-                    String path = "serie".equals(type) ? TV_URL + id : MOVIE_URL + id;
-                    Map<String, Object> details = client.get()
-                        .uri(uriBuilder -> uriBuilder
-                            .path(path)
-                            .queryParam(LANGUAGE, lang)
-                            .queryParam("append_to_response", "images")
-                            .queryParam("include_image_language", imgLangs)
-                            .build())
-                        .retrieve()
-                        .body(new ParameterizedTypeReference<Map<String, Object>>() {});
+            List<CompletableFuture<Map<String, Object>>> futures = top.stream()
+                .map(item -> CompletableFuture.supplyAsync(() -> enrichSpotlightItem(item, lang, langShort, imgLangs)))
+                .toList();
 
-                    if (details != null) {
-                        item.put("genres", details.get("genres"));
-                        item.put("runtime", details.get("runtime"));
-                        item.put("number_of_seasons", details.get("number_of_seasons"));
-                        item.put("images", details.get("images"));
-                    }
-                } catch (Exception ignored) {
-                    // Keep base item if enrichment fails
-                }
-                enriched.add(item);
-            }
-            return enriched;
+            return futures.stream().map(CompletableFuture::join).toList();
         });
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> enrichSpotlightItem(Map<String, Object> item, String lang, String langShort, String imgLangs) {
+        Map<String, Object> slim = new HashMap<>();
+        for (String key : List.of("id", "title", "name", "media_type", "backdrop_path", "poster_path",
+                "overview", "release_date", "first_air_date", "vote_average", "popularity")) {
+            if (item.containsKey(key)) {
+                slim.put(key, item.get(key));
+            }
+        }
+        try {
+            String type = String.valueOf(item.get("media_type"));
+            String id = String.valueOf(item.get("id"));
+            String path = "serie".equals(type) ? TV_URL + id : MOVIE_URL + id;
+            Map<String, Object> details = client.get()
+                .uri(uriBuilder -> uriBuilder
+                    .path(path)
+                    .queryParam(LANGUAGE, lang)
+                    .queryParam("append_to_response", "images")
+                    .queryParam("include_image_language", imgLangs)
+                    .build())
+                .retrieve()
+                .body(new ParameterizedTypeReference<Map<String, Object>>() {});
+
+            if (details != null) {
+                slim.put("genres", details.get("genres"));
+                slim.put("runtime", details.get("runtime"));
+                slim.put("number_of_seasons", details.get("number_of_seasons"));
+
+                // Extract only the single best logo instead of dumping hundreds of backdrops/posters (~300KB -> ~5KB)
+                Map<String, Object> bestLogo = pickBestLogo(details.get("images"), langShort);
+                if (bestLogo != null) {
+                    slim.put("logoPath", bestLogo.get("file_path"));
+                    slim.put("logoWidth", bestLogo.get("width"));
+                    slim.put("logoHeight", bestLogo.get("height"));
+                    slim.put("images", Map.of("logos", List.of(bestLogo)));
+                }
+            }
+        } catch (Exception ignored) {
+            // Keep base item if enrichment fails
+        }
+        return slim;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> pickBestLogo(Object imagesObj, String langShort) {
+        if (!(imagesObj instanceof Map<?, ?> images)) return null;
+        if (!(images.get("logos") instanceof List<?> logos) || logos.isEmpty()) return null;
+
+        Map<String, Object> langMatch = null;
+        Map<String, Object> enMatch = null;
+        Map<String, Object> nullMatch = null;
+        Map<String, Object> first = null;
+
+        for (Object o : logos) {
+            if (!(o instanceof Map<?, ?> raw)) continue;
+            Map<String, Object> logo = (Map<String, Object>) raw;
+            if (first == null) first = logo;
+            Object iso = logo.get("iso_639_1");
+            if (langMatch == null && langShort.equals(iso)) langMatch = logo;
+            else if (enMatch == null && "en".equals(iso)) enMatch = logo;
+            else if (nullMatch == null && iso == null) nullMatch = logo;
+        }
+
+        Map<String, Object> chosen = langMatch != null ? langMatch
+                : (enMatch != null ? enMatch : (nullMatch != null ? nullMatch : first));
+        if (chosen == null) return null;
+
+        Map<String, Object> compact = new HashMap<>();
+        compact.put("file_path", chosen.get("file_path"));
+        compact.put("iso_639_1", chosen.get("iso_639_1"));
+        compact.put("width", chosen.get("width"));
+        compact.put("height", chosen.get("height"));
+        compact.put("aspect_ratio", chosen.get("aspect_ratio"));
+        return compact;
     }
 
     public String getMovieGenres() {
