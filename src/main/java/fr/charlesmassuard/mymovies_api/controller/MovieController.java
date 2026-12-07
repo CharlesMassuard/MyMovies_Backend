@@ -55,6 +55,11 @@ public class MovieController {
         return tmdb.getTrendingMoviesDay();
     }
 
+    @GetMapping("/christmas")
+    public String christmasMovies() {
+        return tmdb.getChristmasMovies();
+    }
+
     @GetMapping("/search")
     public String searchMovies(@RequestParam String query) {
         return tmdb.searchMovies(query);

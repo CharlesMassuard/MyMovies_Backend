@@ -26,6 +26,11 @@ public class SerieController {
         return tmdb.getUpcomingSeries();
     }
 
+    @GetMapping("/christmas")
+    public String christmasSeries() {
+        return tmdb.getChristmasSeries();
+    }
+
     @GetMapping("/genres")
     public String serieGenres() {
         return tmdb.getSerieGenres();

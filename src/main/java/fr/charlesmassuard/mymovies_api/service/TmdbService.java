@@ -125,6 +125,22 @@ public class TmdbService {
             .body(String.class));
     }
 
+    public String getChristmasMovies() {
+        String lang = i18n.tmdbLanguage();
+        return cached("christmas_movies:" + lang, DETAIL_TTL, () -> client.get()
+            .uri("/discover/movie?include_adult=false&language=" + lang + "&page=1&sort_by=popularity.desc&with_keywords=207317&vote_count.gte=40")
+            .retrieve()
+            .body(String.class));
+    }
+
+    public String getChristmasSeries() {
+        String lang = i18n.tmdbLanguage();
+        return cached("christmas_series:" + lang, DETAIL_TTL, () -> client.get()
+            .uri("/discover/tv?include_adult=false&language=" + lang + "&page=1&sort_by=popularity.desc&with_keywords=207317&vote_count.gte=15")
+            .retrieve()
+            .body(String.class));
+    }
+
     @SuppressWarnings("unchecked")
     public List<Map<String, Object>> getSpotlight() {
         String lang = i18n.tmdbLanguage();
@@ -370,7 +386,7 @@ public class TmdbService {
             .uri(uriBuilder -> uriBuilder
                 .path(MOVIE_URL + id)
                 .queryParam(LANGUAGE, lang)
-                .queryParam("append_to_response", "images,release_dates,credits,videos,recommendations,watch/providers")
+                .queryParam("append_to_response", "images,release_dates,credits,videos,recommendations,watch/providers,keywords")
                 .queryParam("include_image_language", imageLangs)
                 .build())
             .retrieve()
@@ -384,7 +400,7 @@ public class TmdbService {
             .uri(uriBuilder -> uriBuilder
                 .path(TV_URL + id)
                 .queryParam(LANGUAGE, lang)
-                .queryParam("append_to_response", "images,content_ratings,credits,videos,recommendations,watch/providers")
+                .queryParam("append_to_response", "images,content_ratings,credits,videos,recommendations,watch/providers,keywords")
                 .queryParam("include_image_language", imageLangs)
                 .build())
             .retrieve()
