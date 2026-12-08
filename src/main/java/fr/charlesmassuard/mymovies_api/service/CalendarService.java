@@ -136,8 +136,48 @@ public class CalendarService {
                     try {
                         Map<String, Object> seasonMap = tmdbService.getSerieSeasonDetailsMap(serieId, seasonNum);
                         if (seasonMap == null || !(seasonMap.get("episodes") instanceof List<?> episodes)) continue;
+
+                        List<Map<?, ?>> datedEpisodes = new ArrayList<>();
+                        Set<LocalDate> distinctSeasonAirDates = new HashSet<>();
                         for (Object epObj : episodes) {
                             if (!(epObj instanceof Map<?, ?> ep)) continue;
+                            LocalDate airDate = parseDate(ep.get("air_date"));
+                            if (airDate != null) {
+                                datedEpisodes.add(ep);
+                                distinctSeasonAirDates.add(airDate);
+                            }
+                        }
+
+                        // If the entire season drops on the exact same day (binge release), emit one single NEW_SEASON event
+                        if (datedEpisodes.size() >= 2 && distinctSeasonAirDates.size() == 1) {
+                            LocalDate dropDate = distinctSeasonAirDates.iterator().next();
+                            if (isInWindow(dropDate, windowStart, windowEnd)) {
+                                String seasonKey = serieId + "-S" + seasonNum;
+                                if (seenEpisodeIds.add(seasonKey)) {
+                                    String seasonName = seasonMap.get("name") instanceof String s ? s : "";
+                                    CalendarEventDTO dto = CalendarEventDTO.builder()
+                                        .id("cal-season-" + serieId + "-S" + String.format("%02d", seasonNum))
+                                        .type("NEW_SEASON")
+                                        .date(dropDate.toString())
+                                        .title(name)
+                                        .subtitle(seasonName)
+                                        .episodeCode(String.format("S%02d", seasonNum))
+                                        .seasonNumber(seasonNum)
+                                        .episodeCount(datedEpisodes.size())
+                                        .mediaType("serie")
+                                        .mediaId(serieId)
+                                        .posterPath(poster)
+                                        .userStatus(us.getStatus().name())
+                                        .build();
+                                    events.add(dto);
+                                    workEventsByKey.putIfAbsent("serie-" + serieId + "-" + dropDate, dto);
+                                    addedEpisodes++;
+                                }
+                            }
+                            continue;
+                        }
+
+                        for (Map<?, ?> ep : datedEpisodes) {
                             LocalDate airDate = parseDate(ep.get("air_date"));
                             if (!isInWindow(airDate, windowStart, windowEnd)) continue;
 
@@ -154,6 +194,7 @@ public class CalendarService {
                                 .title(name)
                                 .subtitle(epName)
                                 .episodeCode(code)
+                                .seasonNumber(seasonNum)
                                 .mediaType("serie")
                                 .mediaId(serieId)
                                 .posterPath(poster)

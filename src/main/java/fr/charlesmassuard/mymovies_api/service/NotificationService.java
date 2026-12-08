@@ -2,6 +2,7 @@ package fr.charlesmassuard.mymovies_api.service;
 
 import fr.charlesmassuard.mymovies_api.dto.NotificationDTO;
 import fr.charlesmassuard.mymovies_api.exceptions.UserException;
+import fr.charlesmassuard.mymovies_api.model.SerieWatchHistory;
 import fr.charlesmassuard.mymovies_api.model.Status;
 import fr.charlesmassuard.mymovies_api.model.User;
 import fr.charlesmassuard.mymovies_api.model.UserFavoritePerson;
@@ -103,7 +104,7 @@ public class NotificationService {
                 String firstAirStr = details.get("first_air_date") instanceof String s ? s : null;
                 LocalDate firstAir = (firstAirStr != null && !firstAirStr.isBlank()) ? LocalDate.parse(firstAirStr) : null;
 
-                if (us.getStatus() == Status.WATCHED && us.getDateViewed() != null && us.getDateViewed().getYear() > 1970) {
+                if (us.getStatus() == Status.WATCHED) {
                     processWatchedSerie(us, details, serieId, name, poster, today, notifications);
                 } else if (us.getStatus() == Status.TO_WATCH) {
                     LocalDate storedDate = us.getSerie().getReleaseDate();
@@ -319,32 +320,63 @@ public class NotificationService {
         LocalDate today,
         List<NotificationDTO> notifications
     ) {
-        if (!(details.get("last_episode_to_air") instanceof Map<?, ?> lastEp)) return;
-        if (!(lastEp.get("air_date") instanceof String airDateStr) || airDateStr.isBlank()) return;
+        LocalDate referenceDate = resolveEffectiveWatchedDate(us);
+        if (referenceDate == null) return;
 
-        LocalDate airDate = LocalDate.parse(airDateStr);
-        LocalDate viewedDate = us.getDateViewed().toLocalDate();
+        LocalDate latestDate = null;
+        String code = null;
+        boolean isNewSeason = false;
 
-        if (airDate.isAfter(viewedDate) && !airDate.isAfter(today)) {
-            int seasonNum = lastEp.get("season_number") instanceof Number n ? n.intValue() : 0;
-            int epNum = lastEp.get("episode_number") instanceof Number n ? n.intValue() : 0;
-            String code = String.format("S%02dE%02d", seasonNum, epNum);
+        if (details.get("last_episode_to_air") instanceof Map<?, ?> lastEp
+            && lastEp.get("air_date") instanceof String airDateStr && !airDateStr.isBlank()) {
+            LocalDate airDate = LocalDate.parse(airDateStr);
+            if (airDate.isAfter(referenceDate) && !airDate.isAfter(today)) {
+                int seasonNum = lastEp.get("season_number") instanceof Number n ? n.intValue() : 0;
+                int epNum = lastEp.get("episode_number") instanceof Number n ? n.intValue() : 0;
+                latestDate = airDate;
+                code = String.format("S%02dE%02d", seasonNum, epNum);
 
-            boolean isNewSeason = false;
-            if (details.get("seasons") instanceof List<?> seasons) {
-                for (Object sObj : seasons) {
-                    if (sObj instanceof Map<?, ?> sMap) {
-                        int sNum = sMap.get("season_number") instanceof Number n ? n.intValue() : -1;
-                        if (sNum == seasonNum && sMap.get("air_date") instanceof String sAir && !sAir.isBlank()) {
-                            if (LocalDate.parse(sAir).isAfter(viewedDate)) {
-                                isNewSeason = true;
+                if (details.get("seasons") instanceof List<?> seasons) {
+                    for (Object sObj : seasons) {
+                        if (sObj instanceof Map<?, ?> sMap) {
+                            int sNum = sMap.get("season_number") instanceof Number n ? n.intValue() : -1;
+                            if (sNum == seasonNum && sMap.get("air_date") instanceof String sAir && !sAir.isBlank()) {
+                                if (LocalDate.parse(sAir).isAfter(referenceDate)) {
+                                    isNewSeason = true;
+                                }
+                                break;
                             }
-                            break;
                         }
                     }
                 }
             }
+        }
 
+        // Fallback: detect a newly aired season even if TMDB's last_episode_to_air hasn't caught up yet
+        if (latestDate == null && details.get("seasons") instanceof List<?> seasons) {
+            int newestSeasonNum = -1;
+            LocalDate newestSeasonAir = null;
+            for (Object sObj : seasons) {
+                if (!(sObj instanceof Map<?, ?> sMap)) continue;
+                int sNum = sMap.get("season_number") instanceof Number n ? n.intValue() : 0;
+                if (sNum <= 0) continue;
+                if (sMap.get("air_date") instanceof String sAir && !sAir.isBlank()) {
+                    LocalDate seasonAirDate = LocalDate.parse(sAir);
+                    if (seasonAirDate.isAfter(referenceDate) && !seasonAirDate.isAfter(today)
+                        && (newestSeasonAir == null || seasonAirDate.isAfter(newestSeasonAir))) {
+                        newestSeasonAir = seasonAirDate;
+                        newestSeasonNum = sNum;
+                    }
+                }
+            }
+            if (newestSeasonAir != null) {
+                latestDate = newestSeasonAir;
+                code = String.format("S%02d", newestSeasonNum);
+                isNewSeason = true;
+            }
+        }
+
+        if (latestDate != null) {
             notifications.add(NotificationDTO.builder()
                 .id("serie-new-" + serieId + "-" + code)
                 .type(isNewSeason ? "NEW_SEASON" : "NEW_EPISODE")
@@ -354,9 +386,30 @@ public class NotificationService {
                 .mediaType("serie")
                 .mediaId(serieId)
                 .posterPath(poster)
-                .date(airDateStr)
+                .date(latestDate.toString())
                 .showInWatchlist(true)
                 .build());
         }
+    }
+
+    private LocalDate resolveEffectiveWatchedDate(UserSerie us) {
+        LocalDate best = null;
+        if (us.getDateViewed() != null && us.getDateViewed().getYear() > 1970) {
+            best = us.getDateViewed().toLocalDate();
+        }
+        if (us.getWatchHistories() != null) {
+            for (SerieWatchHistory h : us.getWatchHistories()) {
+                if (h.getDateViewed() != null && h.getDateViewed().getYear() > 1970) {
+                    LocalDate d = h.getDateViewed().toLocalDate();
+                    if (best == null || d.isAfter(best)) {
+                        best = d;
+                    }
+                }
+            }
+        }
+        if (best == null && us.getDateAdded() != null && us.getDateAdded().getYear() > 1970) {
+            best = us.getDateAdded().toLocalDate();
+        }
+        return best;
     }
 }
