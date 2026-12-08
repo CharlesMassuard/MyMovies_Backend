@@ -445,6 +445,14 @@ public class TmdbService {
             .body(String.class));
     }
 
+    public Map<String, Object> getSerieSeasonDetailsMap(int id, int seasonNumber) {
+        String lang = i18n.tmdbLanguage();
+        return cached("season_map:" + id + ":" + seasonNumber + ":" + lang, DETAIL_TTL, () -> client.get()
+            .uri(TV_URL + id + "/season/" + seasonNumber + "?language=" + lang)
+            .retrieve()
+            .body(new ParameterizedTypeReference<Map<String, Object>>() {}));
+    }
+
     public String getSerieEpisodeDetails(String id, String seasonNumber, String episodeNumber) {
         return client.get()
             .uri(uriBuilder -> uriBuilder
