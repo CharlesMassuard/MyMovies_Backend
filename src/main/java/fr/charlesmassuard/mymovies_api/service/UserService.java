@@ -15,6 +15,7 @@ import fr.charlesmassuard.mymovies_api.repository.UserMovieRepository;
 import fr.charlesmassuard.mymovies_api.repository.UserFavoritePersonRepository;
 import fr.charlesmassuard.mymovies_api.repository.UserNotificationStateRepository;
 import fr.charlesmassuard.mymovies_api.repository.UserWatchedEpisodeRepository;
+import fr.charlesmassuard.mymovies_api.repository.UserTopItemRepository;
 
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -38,6 +39,7 @@ public class UserService {
     private final UserFavoritePersonRepository userFavoritePersonRepository;
     private final UserNotificationStateRepository userNotificationStateRepository;
     private final UserWatchedEpisodeRepository userWatchedEpisodeRepository;
+    private final UserTopItemRepository userTopItemRepository;
     private final I18nService i18n;
 
     private final JavaMailSender mailSender;
@@ -45,7 +47,7 @@ public class UserService {
     @Value("${app.frontend.url}")
     private String frontendUrl;
 
-    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtUtils jwtUtils, UserMovieRepository userMovieRepository, UserFavoritePersonRepository userFavoritePersonRepository, UserNotificationStateRepository userNotificationStateRepository, UserWatchedEpisodeRepository userWatchedEpisodeRepository, I18nService i18n, JavaMailSender mailSender) {
+    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtUtils jwtUtils, UserMovieRepository userMovieRepository, UserFavoritePersonRepository userFavoritePersonRepository, UserNotificationStateRepository userNotificationStateRepository, UserWatchedEpisodeRepository userWatchedEpisodeRepository, UserTopItemRepository userTopItemRepository, I18nService i18n, JavaMailSender mailSender) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtUtils = jwtUtils;
@@ -53,6 +55,7 @@ public class UserService {
         this.userFavoritePersonRepository = userFavoritePersonRepository;
         this.userNotificationStateRepository = userNotificationStateRepository;
         this.userWatchedEpisodeRepository = userWatchedEpisodeRepository;
+        this.userTopItemRepository = userTopItemRepository;
         this.i18n = i18n;
         this.mailSender = mailSender;
     }
@@ -187,6 +190,7 @@ public class UserService {
         userFavoritePersonRepository.deleteAllByUserId(user.getId());
         userNotificationStateRepository.deleteAllByUserId(user.getId());
         userWatchedEpisodeRepository.deleteAllByUserId(user.getId());
+        userTopItemRepository.deleteAllByUserId(user.getId());
 
         userRepository.delete(user);
     }
