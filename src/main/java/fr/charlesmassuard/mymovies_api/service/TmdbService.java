@@ -625,7 +625,7 @@ public class TmdbService {
 
     public byte[] fetchTmdbImage(String size, String path) {
         if (size == null || path == null
-            || !size.matches("^(w185|w342|w500|w780|w1280)$")
+            || !size.matches("^(w185|w342|w500|w780|w1280|h632|original)$")
             || !path.matches("^/[A-Za-z0-9_.-]+\\.(jpg|jpeg|png|webp)$")) {
             throw new IllegalArgumentException("Invalid TMDB image parameters");
         }

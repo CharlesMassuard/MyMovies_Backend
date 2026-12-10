@@ -60,18 +60,21 @@ public class UserStatsService {
 
         LocalDate today = LocalDate.now();
         int currentYear = today.getYear();
+        int recapYear = (today.getMonthValue() == 1 && today.getDayOfMonth() <= 10)
+            ? currentYear - 1
+            : currentYear;
         int currentMonth = today.getMonthValue();
 
         List<WatchedWorkRef> works = new ArrayList<>();
 
         for (UserMovie um : userMovieRepository.findAllByUserId(user.getId())) {
             if (um.getStatus() != Status.WATCHED || um.getMovie() == null) continue;
-            boolean inYear = matchesYear(um.getDateViewed(), currentYear);
+            boolean inYear = matchesYear(um.getDateViewed(), recapYear);
             boolean inMonth = matchesMonth(um.getDateViewed(), currentYear, currentMonth);
             LocalDateTime latest = um.getDateViewed();
             if (um.getWatchHistories() != null) {
                 for (MovieWatchHistory h : um.getWatchHistories()) {
-                    if (matchesYear(h.getDateViewed(), currentYear)) inYear = true;
+                    if (matchesYear(h.getDateViewed(), recapYear)) inYear = true;
                     if (matchesMonth(h.getDateViewed(), currentYear, currentMonth)) inMonth = true;
                     if (h.getDateViewed() != null && (latest == null || h.getDateViewed().isAfter(latest))) {
                         latest = h.getDateViewed();
@@ -83,12 +86,12 @@ public class UserStatsService {
 
         for (UserSerie us : userSerieRepository.findAllByUserId(user.getId())) {
             if (us.getStatus() != Status.WATCHED || us.getSerie() == null) continue;
-            boolean inYear = matchesYear(us.getDateViewed(), currentYear);
+            boolean inYear = matchesYear(us.getDateViewed(), recapYear);
             boolean inMonth = matchesMonth(us.getDateViewed(), currentYear, currentMonth);
             LocalDateTime latest = us.getDateViewed();
             if (us.getWatchHistories() != null) {
                 for (SerieWatchHistory h : us.getWatchHistories()) {
-                    if (matchesYear(h.getDateViewed(), currentYear)) inYear = true;
+                    if (matchesYear(h.getDateViewed(), recapYear)) inYear = true;
                     if (matchesMonth(h.getDateViewed(), currentYear, currentMonth)) inMonth = true;
                     if (h.getDateViewed() != null && (latest == null || h.getDateViewed().isAfter(latest))) {
                         latest = h.getDateViewed();
