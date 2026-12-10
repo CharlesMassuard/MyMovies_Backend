@@ -474,6 +474,13 @@ public class TmdbService {
             .body(String.class));
     }
 
+    public Map<String, Object> getMovieCreditsMap(int id) {
+        return cached("movie_credits_map:" + id, DETAIL_TTL, () -> client.get()
+            .uri(MOVIE_URL + id + "/credits?language=en-US")
+            .retrieve()
+            .body(new ParameterizedTypeReference<Map<String, Object>>() {}));
+    }
+
     public String getSerieCredits(String id) {
         String lang = i18n.tmdbLanguage();
         return cached("serie_credits:" + id + ":" + lang, DETAIL_TTL, () -> client.get()
@@ -483,6 +490,13 @@ public class TmdbService {
                 .build())
             .retrieve()
             .body(String.class));
+    }
+
+    public Map<String, Object> getSerieCreditsMap(int id) {
+        return cached("serie_credits_map:" + id, DETAIL_TTL, () -> client.get()
+            .uri(TV_URL + id + "/credits?language=en-US")
+            .retrieve()
+            .body(new ParameterizedTypeReference<Map<String, Object>>() {}));
     }
 
     public String getMovieSimilar(String id) {
@@ -607,5 +621,18 @@ public class TmdbService {
                 .build())
             .retrieve()
             .body(String.class));
+    }
+
+    public byte[] fetchTmdbImage(String size, String path) {
+        if (size == null || path == null
+            || !size.matches("^(w185|w342|w500|w780|w1280)$")
+            || !path.matches("^/[A-Za-z0-9_.-]+\\.(jpg|jpeg|png|webp)$")) {
+            throw new IllegalArgumentException("Invalid TMDB image parameters");
+        }
+        return RestClient.create()
+            .get()
+            .uri("https://image.tmdb.org/t/p/" + size + path)
+            .retrieve()
+            .body(byte[].class);
     }
 }

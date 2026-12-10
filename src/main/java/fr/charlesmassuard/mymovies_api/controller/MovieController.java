@@ -2,7 +2,11 @@ package fr.charlesmassuard.mymovies_api.controller;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import fr.charlesmassuard.mymovies_api.service.TmdbService;
 
@@ -63,6 +67,33 @@ public class MovieController {
     @GetMapping("/search")
     public String searchMovies(@RequestParam String query) {
         return tmdb.searchMovies(query);
+    }
+
+    @GetMapping("/image-proxy")
+    public ResponseEntity<byte[]> proxyTmdbImage(
+        @RequestParam(defaultValue = "w500") String size,
+        @RequestParam String path
+    ) {
+        try {
+            byte[] bytes = tmdb.fetchTmdbImage(size, path);
+            if (bytes == null || bytes.length == 0) {
+                return ResponseEntity.notFound().build();
+            }
+            String lower = path.toLowerCase();
+            MediaType mediaType = lower.endsWith(".png")
+                ? MediaType.IMAGE_PNG
+                : lower.endsWith(".webp")
+                ? MediaType.parseMediaType("image/webp")
+                : MediaType.IMAGE_JPEG;
+            return ResponseEntity.ok()
+                .contentType(mediaType)
+                .cacheControl(CacheControl.maxAge(1, TimeUnit.DAYS).cachePublic())
+                .body(bytes);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
+        } catch (Exception e) {
+            return ResponseEntity.notFound().build();
+        }
     }
 
     @GetMapping("/{id}")
