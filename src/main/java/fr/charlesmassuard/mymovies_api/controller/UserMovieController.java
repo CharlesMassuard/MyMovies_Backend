@@ -112,6 +112,18 @@ public class UserMovieController {
         return ResponseEntity.ok("Nouveau visionnage ajouté");
     }
 
+    @PutMapping("/rewatch/{movieId}/{historyId}")
+    public ResponseEntity<String> updateMovieRewatch(
+        @PathVariable int movieId,
+        @PathVariable int historyId,
+        @RequestBody RewatchRequest request,
+        Principal principal
+    ) throws UserException {
+        String userEmail = principal.getName();
+        userMovieService.updateMovieRewatch(userEmail, movieId, historyId, request.dateViewed(), request.rating(), request.comment());
+        return ResponseEntity.ok("Visionnage modifié");
+    }
+
     @DeleteMapping("/rewatch/{movieId}/{historyId}")
     public ResponseEntity<String> deleteMovieRewatch(
         @PathVariable int movieId,

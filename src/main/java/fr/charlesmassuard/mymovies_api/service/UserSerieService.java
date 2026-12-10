@@ -301,6 +301,37 @@ public class UserSerieService {
         userSerieRepository.save(userSerie);
     }
 
+    public void updateSerieRewatch(String userEmail, int serieId, int historyId, String dateViewedStr, int rating, String comment) throws UserException {
+        if (rating < 1 || rating > 10) {
+            throw new IllegalArgumentException(i18n.get("error.ratingRange"));
+        }
+
+        User user = userRepository.findByMail(userEmail)
+            .orElseThrow(() -> new UserException(i18n.get("error.userNotFound")));
+
+        UserSerie userSerie = userSerieRepository.findByUserIdAndSerieId(user.getId(), serieId)
+            .orElseThrow(() -> new UserException(i18n.get("error.seriesNotFound")));
+
+        if (userSerie.getWatchHistories() == null) {
+            throw new UserException(i18n.get("error.seriesNotFound"));
+        }
+
+        SerieWatchHistory target = userSerie.getWatchHistories().stream()
+            .filter(h -> h.getId() == historyId)
+            .findFirst()
+            .orElseThrow(() -> new UserException(i18n.get("error.seriesNotFound")));
+
+        if (dateViewedStr != null && !dateViewedStr.isEmpty()) {
+            LocalDate parsed = LocalDate.parse(dateViewedStr);
+            LocalDateTime viewDate = parsed.equals(LocalDate.now()) ? LocalDateTime.now() : parsed.atTime(12, 0);
+            target.setDateViewed(viewDate);
+        }
+        target.setRating(rating);
+        target.setCommentaire(comment);
+
+        userSerieRepository.save(userSerie);
+    }
+
     public void deleteSerieRewatch(String userEmail, int serieId, int historyId) throws UserException {
         User user = userRepository.findByMail(userEmail)
             .orElseThrow(() -> new UserException(i18n.get("error.userNotFound")));

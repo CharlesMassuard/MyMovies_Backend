@@ -113,6 +113,18 @@ public class UserSerieController {
         return ResponseEntity.ok("Nouveau visionnage ajouté"); //Ou i18n.get("watchlist.seriesRewatchAdded") si tu l'ajoutes dans tes fichiers de langue
     }
 
+    @PutMapping("/rewatch/{serieId}/{historyId}")
+    public ResponseEntity<String> updateSerieRewatch(
+        @PathVariable int serieId,
+        @PathVariable int historyId,
+        @RequestBody RewatchRequest request,
+        Principal principal
+    ) throws UserException {
+        String userEmail = principal.getName();
+        userSerieService.updateSerieRewatch(userEmail, serieId, historyId, request.dateViewed(), request.rating(), request.comment());
+        return ResponseEntity.ok("Visionnage modifié");
+    }
+
     @DeleteMapping("/rewatch/{serieId}/{historyId}")
     public ResponseEntity<String> deleteSerieRewatch(
         @PathVariable int serieId,

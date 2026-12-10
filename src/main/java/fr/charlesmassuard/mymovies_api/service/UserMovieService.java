@@ -298,6 +298,37 @@ public class UserMovieService {
         userMovieRepository.save(userMovie);
     }
 
+    public void updateMovieRewatch(String userEmail, int movieId, int historyId, String dateViewedStr, int rating, String comment) throws UserException {
+        if (rating < 1 || rating > 10) {
+            throw new IllegalArgumentException(i18n.get("error.ratingRange"));
+        }
+
+        User user = userRepository.findByMail(userEmail)
+            .orElseThrow(() -> new UserException(i18n.get("error.userNotFound")));
+
+        UserMovie userMovie = userMovieRepository.findByUserIdAndMovieId(user.getId(), movieId)
+            .orElseThrow(() -> new UserException(i18n.get("error.movieNotFound")));
+
+        if (userMovie.getWatchHistories() == null) {
+            throw new UserException(i18n.get("error.movieNotFound"));
+        }
+
+        MovieWatchHistory target = userMovie.getWatchHistories().stream()
+            .filter(h -> h.getId() == historyId)
+            .findFirst()
+            .orElseThrow(() -> new UserException(i18n.get("error.movieNotFound")));
+
+        if (dateViewedStr != null && !dateViewedStr.isEmpty()) {
+            LocalDate parsed = LocalDate.parse(dateViewedStr);
+            LocalDateTime viewDate = parsed.equals(LocalDate.now()) ? LocalDateTime.now() : parsed.atTime(12, 0);
+            target.setDateViewed(viewDate);
+        }
+        target.setRating(rating);
+        target.setCommentaire(comment);
+
+        userMovieRepository.save(userMovie);
+    }
+
     public void deleteMovieRewatch(String userEmail, int movieId, int historyId) throws UserException {
         User user = userRepository.findByMail(userEmail)
             .orElseThrow(() -> new UserException(i18n.get("error.userNotFound")));
