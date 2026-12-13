@@ -41,6 +41,8 @@ public class SecurityConfig {
                 .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/movies/**").permitAll()
                 .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/series/**").permitAll() 
                 .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/person/**").permitAll()
+                .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/public/**").permitAll()
+                .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/auth/check-username").permitAll()
                 .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/auth/login").permitAll()
                 .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/auth/register").permitAll()
                 .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/auth/refresh").permitAll()

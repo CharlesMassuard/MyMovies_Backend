@@ -6,10 +6,12 @@ import fr.charlesmassuard.mymovies_api.model.SerieWatchHistory;
 import fr.charlesmassuard.mymovies_api.model.Status;
 import fr.charlesmassuard.mymovies_api.model.User;
 import fr.charlesmassuard.mymovies_api.model.UserFavoritePerson;
+import fr.charlesmassuard.mymovies_api.model.UserFriendship;
 import fr.charlesmassuard.mymovies_api.model.UserMovie;
 import fr.charlesmassuard.mymovies_api.model.UserNotificationState;
 import fr.charlesmassuard.mymovies_api.model.UserSerie;
 import fr.charlesmassuard.mymovies_api.repository.UserFavoritePersonRepository;
+import fr.charlesmassuard.mymovies_api.repository.UserFriendshipRepository;
 import fr.charlesmassuard.mymovies_api.repository.UserMovieRepository;
 import fr.charlesmassuard.mymovies_api.repository.UserNotificationStateRepository;
 import fr.charlesmassuard.mymovies_api.repository.UserRepository;
@@ -35,6 +37,8 @@ public class NotificationService {
     private final UserSerieRepository userSerieRepository;
     private final UserFavoritePersonRepository favoritePersonRepository;
     private final UserNotificationStateRepository notificationStateRepository;
+    private final UserFriendshipRepository userFriendshipRepository;
+    private final UserService userService;
     private final TmdbService tmdbService;
     private final I18nService i18n;
 
@@ -287,6 +291,54 @@ public class NotificationService {
             }
         }
 
+        // 4. Friend requests received (PENDING) & friend requests accepted (for requester)
+        try {
+            List<UserFriendship> incomingReqs = userFriendshipRepository.findIncomingPending(user.getId());
+            for (UserFriendship f : incomingReqs) {
+                User requester = f.getRequester();
+                if (requester == null) continue;
+                String handle = userService.ensureProfileCode(requester);
+                String dateStr = f.getCreatedAt() != null ? f.getCreatedAt().toLocalDate().toString() : today.toString();
+                notifications.add(NotificationDTO.builder()
+                    .id("friend-req-" + f.getId())
+                    .type("FRIEND_REQUEST")
+                    .title(requester.getPseudo())
+                    .subtitle("@" + handle)
+                    .profileCode(handle)
+                    .friendshipId(f.getId())
+                    .date(dateStr)
+                    .showInWatchlist(false)
+                    .build());
+            }
+
+            LocalDate friendAcceptCutoff = today.minusDays(30);
+            List<UserFriendship> acceptedFriends = userFriendshipRepository.findAllByUserIdAndStatus(user.getId(), "ACCEPTED");
+            for (UserFriendship f : acceptedFriends) {
+                // Only notify the person who sent the request
+                if (f.getRequester() == null || !f.getRequester().getId().equals(user.getId())) continue;
+                if (f.getAddressee() == null) continue;
+                LocalDate acceptedDate = f.getAcceptedAt() != null
+                    ? f.getAcceptedAt().toLocalDate()
+                    : (f.getCreatedAt() != null ? f.getCreatedAt().toLocalDate() : null);
+                if (acceptedDate == null || acceptedDate.isBefore(friendAcceptCutoff)) continue;
+
+                User addressee = f.getAddressee();
+                String handle = userService.ensureProfileCode(addressee);
+                notifications.add(NotificationDTO.builder()
+                    .id("friend-acc-" + f.getId())
+                    .type("FRIEND_ACCEPTED")
+                    .title(addressee.getPseudo())
+                    .subtitle("@" + handle)
+                    .profileCode(handle)
+                    .friendshipId(f.getId())
+                    .date(acceptedDate.toString())
+                    .showInWatchlist(false)
+                    .build());
+            }
+        } catch (Exception ignored) {
+            // Skip friend notifications on error
+        }
+
         // Load persisted read/dismissed states from DB (synced across all devices!)
         Map<String, UserNotificationState> stateMap = new HashMap<>();
         for (UserNotificationState st : notificationStateRepository.findAllByUserId(user.getId())) {
@@ -302,9 +354,10 @@ public class NotificationService {
             visible.add(dto);
         }
 
-        // Sort: unread first, then watchlist-worthy, then newest date
+        // Sort: unread first, then friend notifications & watchlist-worthy, then newest date
         visible.sort(Comparator
             .comparing(NotificationDTO::isRead)
+            .thenComparing(n -> !("FRIEND_REQUEST".equals(n.getType()) || "FRIEND_ACCEPTED".equals(n.getType())))
             .thenComparing(Comparator.comparing(NotificationDTO::isShowInWatchlist).reversed())
             .thenComparing(n -> n.getDate() != null ? n.getDate() : "", Comparator.reverseOrder()));
 

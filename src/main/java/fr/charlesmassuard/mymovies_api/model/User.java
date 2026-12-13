@@ -41,4 +41,14 @@ public class User {
     private String resetToken;
     private LocalDateTime resetTokenExpiry;
 
+    @Column(name = "public_profile")
+    @Builder.Default
+    private Boolean publicProfile = false;
+
+    @Column(name = "profile_code", unique = true, length = 32)
+    private String profileCode;
+
+    @Column(name = "profile_code_updated_at")
+    private LocalDateTime profileCodeUpdatedAt;
+
 }

@@ -21,4 +21,6 @@ public class NotificationDTO {
     private boolean showInWatchlist;
     private boolean read;
     private String episodeCode;
+    private String profileCode;
+    private Long friendshipId;
 }

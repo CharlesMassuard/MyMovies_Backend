@@ -24,5 +24,8 @@ public class UserDTO {
     
     private LocalDateTime registrationDate;
     private LocalDateTime lastLoginDate;
+    private Boolean publicProfile;
+    private String profileCode;
+    private String username;
     
 }

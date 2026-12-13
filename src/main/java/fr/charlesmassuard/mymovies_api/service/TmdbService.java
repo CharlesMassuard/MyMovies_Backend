@@ -30,7 +30,7 @@ public class TmdbService {
 
     private static final Duration LIST_TTL = Duration.ofMinutes(15);
     private static final Duration DETAIL_TTL = Duration.ofMinutes(30);
-    private static final int MAX_CACHE_ENTRIES = 500;
+    private static final int MAX_CACHE_ENTRIES = 2500;
 
     private record CacheEntry<T>(T value, Instant expiresAt) {
         boolean isExpired() {
@@ -39,6 +39,7 @@ public class TmdbService {
     }
 
     private final Map<String, CacheEntry<Object>> cache = new ConcurrentHashMap<>();
+    private final Map<String, CompletableFuture<Object>> inFlight = new ConcurrentHashMap<>();
 
     public TmdbService(@Value("${tmdb.api.token}") String token, I18nService i18n) {
         this.i18n = i18n;
@@ -55,17 +56,30 @@ public class TmdbService {
         if (existing != null && !existing.isExpired()) {
             return (T) existing.value();
         }
-        if (cache.size() >= MAX_CACHE_ENTRIES) {
-            cache.entrySet().removeIf(e -> e.getValue().isExpired());
+        CompletableFuture<Object> pending = new CompletableFuture<>();
+        CompletableFuture<Object> active = inFlight.putIfAbsent(key, pending);
+        if (active != null) {
+            return (T) active.join();
+        }
+        try {
             if (cache.size() >= MAX_CACHE_ENTRIES) {
-                cache.clear();
+                cache.entrySet().removeIf(e -> e.getValue().isExpired());
+                if (cache.size() >= MAX_CACHE_ENTRIES) {
+                    cache.clear();
+                }
             }
+            T fresh = loader.get();
+            if (fresh != null) {
+                cache.put(key, new CacheEntry<>(fresh, Instant.now().plus(ttl)));
+            }
+            pending.complete(fresh);
+            return fresh;
+        } catch (RuntimeException ex) {
+            pending.completeExceptionally(ex);
+            throw ex;
+        } finally {
+            inFlight.remove(key, pending);
         }
-        T fresh = loader.get();
-        if (fresh != null) {
-            cache.put(key, new CacheEntry<>(fresh, Instant.now().plus(ttl)));
-        }
-        return fresh;
     }
 
     public String getTrendingMovies() {
@@ -418,18 +432,42 @@ public class TmdbService {
             .body(String.class));
     }
 
+    public Map<String, Object> getCollectionDetailsMap(int id, String lang) {
+        String resolvedLang = (lang != null && !lang.isBlank()) ? lang : i18n.tmdbLanguage();
+        return cached("collection_map:" + id + ":" + resolvedLang, DETAIL_TTL, () -> client.get()
+            .uri("/collection/" + id + "?language=" + resolvedLang)
+            .retrieve()
+            .body(new ParameterizedTypeReference<Map<String, Object>>() {}));
+    }
+
     public Map<String, Object> getMovieDetailsMap(int id) {
-        String lang = i18n.tmdbLanguage();
-        return cached("movie_map:" + id + ":" + lang, DETAIL_TTL, () -> client.get()
-            .uri(MOVIE_URL + id + "?language=" + lang)
+        return getMovieDetailsMap(id, i18n.tmdbLanguage());
+    }
+
+    public Map<String, Object> getMovieDetailsMap(int id, String lang) {
+        String resolvedLang = (lang != null && !lang.isBlank()) ? lang : i18n.tmdbLanguage();
+        return cached("movie_map:" + id + ":" + resolvedLang, DETAIL_TTL, () -> client.get()
+            .uri(MOVIE_URL + id + "?language=" + resolvedLang)
+            .retrieve()
+            .body(new ParameterizedTypeReference<Map<String, Object>>() {}));
+    }
+
+    public Map<String, Object> getMovieDetailsWithCreditsMap(int id, String lang) {
+        String resolvedLang = (lang != null && !lang.isBlank()) ? lang : i18n.tmdbLanguage();
+        return cached("movie_det_cred:" + id + ":" + resolvedLang, DETAIL_TTL, () -> client.get()
+            .uri(MOVIE_URL + id + "?language=" + resolvedLang + "&append_to_response=credits")
             .retrieve()
             .body(new ParameterizedTypeReference<Map<String, Object>>() {}));
     }
 
     public Map<String, Object> getSerieDetailsMap(int id) {
-        String lang = i18n.tmdbLanguage();
-        return cached("serie_map:" + id + ":" + lang, DETAIL_TTL, () -> client.get()
-            .uri(TV_URL + id + "?language=" + lang)
+        return getSerieDetailsMap(id, i18n.tmdbLanguage());
+    }
+
+    public Map<String, Object> getSerieDetailsMap(int id, String lang) {
+        String resolvedLang = (lang != null && !lang.isBlank()) ? lang : i18n.tmdbLanguage();
+        return cached("serie_map:" + id + ":" + resolvedLang, DETAIL_TTL, () -> client.get()
+            .uri(TV_URL + id + "?language=" + resolvedLang)
             .retrieve()
             .body(new ParameterizedTypeReference<Map<String, Object>>() {}));
     }

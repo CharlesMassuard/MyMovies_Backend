@@ -79,12 +79,27 @@ public class UserController {
         }
     }
 
+    @GetMapping("/check-username")
+    public ResponseEntity<Map<String, Object>> checkUsername(@RequestParam String username) {
+        String normalized = userService.normalizeUsername(username);
+        boolean valid = UserService.USERNAME_PATTERN.matcher(normalized).matches();
+        boolean available = valid && userService.isUsernameAvailable(normalized);
+        return ResponseEntity.ok(Map.of(
+            "username", normalized,
+            "valid", valid,
+            "available", available
+        ));
+    }
+
     @PostMapping("/register")
     public ResponseEntity<Map<String, Object>> addUser(@RequestBody UserDTO user) {
         try {
-            UserDTO createdUser = userService.createUser(user.getPseudo(), user.getMail(), user.getPassword());
-            String token = jwtUtils.generateToken(user.getMail());
-            String refreshToken = jwtUtils.generateRefreshToken(user.getMail());
+            String chosenUsername = user.getUsername() != null && !user.getUsername().isBlank()
+                ? user.getUsername()
+                : user.getProfileCode();
+            UserDTO createdUser = userService.createUser(user.getPseudo(), chosenUsername, user.getMail(), user.getPassword());
+            String token = jwtUtils.generateToken(createdUser.getMail());
+            String refreshToken = jwtUtils.generateRefreshToken(createdUser.getMail());
             return ResponseEntity.ok(Map.of(
                     STATUS, SUCCESS,
                     MESSAGE, i18n.get("auth.registerSuccess"),
