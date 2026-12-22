@@ -22,6 +22,8 @@ public class SerieDTO {
     private String resume;
     private String posterUrl;
     private int duration;
+    private Integer episodeRuntime;
+    private Integer totalEpisodes;
     private LocalDateTime addedBDDate;
     private int rate;
 }

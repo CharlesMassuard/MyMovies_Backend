@@ -33,7 +33,16 @@ public class Serie {
 
     private String posterUrl;
 
-    private int duration; //en minutes
+    private int duration; // durée totale de la série en minutes
+
+    @Column(name = "episode_runtime")
+    private Integer episodeRuntime; // durée moyenne d'un épisode en minutes
+
+    @Column(name = "total_episodes")
+    private Integer totalEpisodes; // nombre d'épisodes diffusés (hors spéciaux)
+
+    @Column(name = "seasons_meta", columnDefinition = "TEXT")
+    private String seasonsMeta; // format compact "num:yyyy-MM-dd:epCount;..."
 
     @Column(nullable = false)
     private LocalDateTime addedBDDate;

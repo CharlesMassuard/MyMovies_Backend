@@ -6,6 +6,8 @@ import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface UserWatchedEpisodeRepository extends JpaRepository<UserWatchedEpisode, Integer> {
+    List<UserWatchedEpisode> findAllByUserId(int userId);
+
     List<UserWatchedEpisode> findAllByUserIdAndSerieId(int userId, int serieId);
 
     List<UserWatchedEpisode> findAllByUserIdAndSerieIdAndSeasonNumber(int userId, int serieId, int seasonNumber);

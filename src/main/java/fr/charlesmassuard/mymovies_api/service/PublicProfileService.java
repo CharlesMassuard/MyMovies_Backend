@@ -7,13 +7,16 @@ import fr.charlesmassuard.mymovies_api.model.Status;
 import fr.charlesmassuard.mymovies_api.model.User;
 import fr.charlesmassuard.mymovies_api.model.UserMovie;
 import fr.charlesmassuard.mymovies_api.model.UserSerie;
+import fr.charlesmassuard.mymovies_api.model.UserWatchedEpisode;
 import fr.charlesmassuard.mymovies_api.repository.UserMovieRepository;
 import fr.charlesmassuard.mymovies_api.repository.UserRepository;
 import fr.charlesmassuard.mymovies_api.repository.UserSerieRepository;
+import fr.charlesmassuard.mymovies_api.repository.UserWatchedEpisodeRepository;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -32,6 +35,8 @@ public class PublicProfileService {
     private final UserRepository userRepository;
     private final UserMovieRepository userMovieRepository;
     private final UserSerieRepository userSerieRepository;
+    private final UserWatchedEpisodeRepository watchedEpisodeRepository;
+    private final UserSerieService userSerieService;
     private final UserTopService userTopService;
     private final UserService userService;
     private final FriendshipService friendshipService;
@@ -131,8 +136,18 @@ public class PublicProfileService {
 
         List<UserMovie> userMovies = userMovieRepository.findAllByUserId(target.getId());
         List<UserSerie> userSeries = userSerieRepository.findAllByUserId(target.getId());
+        userSerieService.ensureSeriesDurations(userSeries.stream().map(UserSerie::getSerie).toList());
+
+        Map<Integer, Map<Integer, Integer>> watchedBySerieAndSeason = new HashMap<>();
+        for (UserWatchedEpisode ep : watchedEpisodeRepository.findAllByUserId(target.getId())) {
+            watchedBySerieAndSeason
+                .computeIfAbsent(ep.getSerieId(), k -> new HashMap<>())
+                .merge(ep.getSeasonNumber(), 1, Integer::sum);
+        }
 
         long totalMinutes = 0;
+        long moviesMinutes = 0;
+        long seriesMinutes = 0;
         int totalWatchings = 0;
         int moviesWatched = 0;
         int seriesWatched = 0;
@@ -149,7 +164,9 @@ public class PublicProfileService {
                 int dur = um.getMovie().getDuration();
                 int watches = 1 + (um.getWatchHistories() != null ? um.getWatchHistories().size() : 0);
                 totalWatchings += watches;
-                totalMinutes += (long) dur * watches;
+                long mins = (long) dur * watches;
+                totalMinutes += mins;
+                moviesMinutes += mins;
             }
 
             // Resolve latest watch date & latest rating/comment across main watch + rewatches
@@ -197,10 +214,16 @@ public class PublicProfileService {
             if (us.getSerie() == null) continue;
             if (us.getStatus() == Status.WATCHED) {
                 seriesWatched++;
-                int dur = us.getSerie().getDuration();
+                int dur = userSerieService.computeEffectiveSerieMinutes(us, watchedBySerieAndSeason.get(us.getSerie().getId()));
                 int watches = 1 + (us.getWatchHistories() != null ? us.getWatchHistories().size() : 0);
                 totalWatchings += watches;
-                totalMinutes += (long) dur * watches;
+                long mins = (long) dur * watches;
+                totalMinutes += mins;
+                seriesMinutes += mins;
+            } else if (us.getStatus() == Status.WATCHING) {
+                int partial = userSerieService.computeEffectiveSerieMinutes(us, watchedBySerieAndSeason.get(us.getSerie().getId()));
+                totalMinutes += partial;
+                seriesMinutes += partial;
             }
 
             LocalDateTime latestDate = maxDate(us.getDateViewed(), us.getDateAdded());
@@ -264,6 +287,8 @@ public class PublicProfileService {
 
         Map<String, Object> stats = new LinkedHashMap<>();
         stats.put("totalMinutes", totalMinutes);
+        stats.put("moviesMinutes", moviesMinutes);
+        stats.put("seriesMinutes", seriesMinutes);
         stats.put("totalWatchings", totalWatchings);
         stats.put("moviesWatched", moviesWatched);
         stats.put("seriesWatched", seriesWatched);
