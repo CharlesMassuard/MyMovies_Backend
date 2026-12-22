@@ -414,7 +414,7 @@ public class TmdbService {
             .uri(uriBuilder -> uriBuilder
                 .path(TV_URL + id)
                 .queryParam(LANGUAGE, lang)
-                .queryParam("append_to_response", "images,content_ratings,credits,videos,recommendations,watch/providers,keywords")
+                .queryParam("append_to_response", "images,content_ratings,credits,aggregate_credits,videos,recommendations,watch/providers,keywords")
                 .queryParam("include_image_language", imageLangs)
                 .build())
             .retrieve()
